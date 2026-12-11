@@ -2810,30 +2810,100 @@ actions:
 
   - title: Create a FastChannels Stack in Portainer
     icon: '<img src = "https://community-assets.getchannels.com/original/2X/5/55232547f7e8f243069080b6aec0c71872f0f537.png" width = "48px"/>' #fastchannels icon
-    shell: /config/fastchannels.sh "{{ dvr }}" "{{ TAG }}" "{{ DOMAIN }}" "{{ HOST_PORT }}" "{{ TZ }}"
+    shell: /config/fastchannels.sh "{{ TAG }}" "{{ DOMAIN }}" "{{ HOST_PORT }}" "{{ DOCKER_RUNTIME }}" "{{ GPU_DEVICE }}" "{{ GPU_DEVICE2 }}" "{{ WSL_LIB_DIR }}" "{{ NVIDIA_VISIBLE_DEVICES }}" "{{ NVIDIA_DRIVER_CAPABILITIES }}" "{{ DATA_VOLUME }}" "{{ DATA_VOLUME_CUSTOM }}" "{{ ADB_VOLUME }}" "{{ ADB_VOLUME_CUSTOM }}"
     id: fastchannels #project-one-click
     popupOnStart: execution-dialog-stdout-only
     arguments:
-      - name: dvr
-        type: very_dangerous_raw_string
-        description: Channels DVR server to use. #fastchannels dvr description
-        default: none #fastchannels dvr default
       - name: TAG
         type: very_dangerous_raw_string
         description: The version of the container you'd like to run. Typically "latest".
         default: latest
       - name: DOMAIN
         type: very_dangerous_raw_string
-        description: Change to the name of your LAN's domain, which is usually local or localdomain.
+        description: Change to the name of your LAN's domain, which is usually local or localdomain. Separate multiple domains with spaces.
         default: localdomain
       - name: HOST_PORT
         type: int
         description: Use the recommended port number, or optionally change it if the port is already in use on your host.
         default: 5523
-      - name: TZ
+      - name: DOCKER_RUNTIME
+        description: Built-in Capture only. Set to nvidia for an NVIDIA GPU, along with NVIDIA_VISIBLE_DEVICES and NVIDIA_DRIVER_CAPABILITIES. Requires the NVIDIA container toolkit on Linux.
+        choices:
+          - title: runc
+            value: runc
+          - title: nvidia
+            value: nvidia
+        default: runc
+      - name: GPU_DEVICE
+        description: Built-in Capture only. Set to /dev/dri for an Intel or AMD GPU on Linux or Windows, or a single render node if the host has more than one GPU. The device must exist on the host. Default does nothing.
+        choices:
+          - title: /dev/null
+            value: /dev/null
+          - title: /dev/dri
+            value: /dev/dri
+          - title: /dev/dri/renderD128
+            value: /dev/dri/renderD128
+          - title: /dev/dri/renderD129
+            value: /dev/dri/renderD129
+        default: /dev/null
+      - name: GPU_DEVICE2
+        description: Built-in Capture on Windows (Docker Desktop) with an Intel or AMD GPU only. Set to /dev/dxg along with GPU_DEVICE=/dev/dri and WSL_LIB_DIR=/usr/lib/wsl. Don't set on Linux or for NVIDIA. Default does nothing.
+        choices:
+          - title: /dev/null
+            value: /dev/null
+          - title: /dev/dxg
+            value: /dev/dxg
+        default: /dev/null
+      - name: WSL_LIB_DIR
+        description: Built-in Capture on Windows (Docker Desktop) with an Intel or AMD GPU only. Set to /usr/lib/wsl along with GPU_DEVICE2=/dev/dxg to pass in the D3D12 libraries. Default does nothing.
+        choices:
+          - title: /dev/null
+            value: /dev/null
+          - title: /usr/lib/wsl
+            value: /usr/lib/wsl
+        default: /dev/null
+      - name: NVIDIA_VISIBLE_DEVICES
+        description: Built-in Capture only. Set to all alongside DOCKER_RUNTIME=nvidia and NVIDIA_DRIVER_CAPABILITIES=all to expose an NVIDIA GPU. Leave as none for no NVIDIA GPU.
+        choices:
+          - title: none
+            value: "#"
+          - title: all
+            value: all
+        default: "#"
+      - name: NVIDIA_DRIVER_CAPABILITIES
+        description: Built-in Capture only. Set to all alongside DOCKER_RUNTIME=nvidia and NVIDIA_VISIBLE_DEVICES=all when using an NVIDIA GPU. Leave as none for no NVIDIA GPU.
+        choices:
+          - title: none
+            value: "#"
+          - title: all
+            value: all
+        default: "#"
+      - name: DATA_VOLUME
+        description: Volume for the database, caches and Built-in Capture add-on. Existing users -- this name has changed along the way, so confirm your current data volume's name in Portainer under Volumes before choosing. An existing volume is reused as-is; fastchannels_data is created if it doesn't exist yet (new install). Custom names must be volumes that already exist.
+        choices:
+          - title: fastchannels_db_data
+            value: fastchannels_db_data
+          - title: fastchannels_data
+            value: fastchannels_data
+          - title: "Custom (Enter name below)"
+            value: custom
+        default: fastchannels_data
+      - name: DATA_VOLUME_CUSTOM
         type: very_dangerous_raw_string
-        description: Your local timezone in Linux "tz" format.
-        default: America/New_York #TZ default
+        description: Only used when DATA_VOLUME is set to Custom. Enter the name of your existing data volume, exactly as shown in Portainer under Volumes.
+      - name: ADB_VOLUME
+        description: Volume for the adb key your FastChannels Player and Fire TV devices are paired with. Existing users -- this name has changed along the way, so confirm your current adb volume's name in Portainer under Volumes before choosing. An existing volume is reused as-is; fastchannels_adb is created if it doesn't exist yet (new install). Custom names must be volumes that already exist.
+        choices:
+          - title: fastchannels_adb_keys
+            value: fastchannels_adb_keys
+          - title: fastchannels_adb
+            value: fastchannels_adb
+          - title: "Custom (Enter name below)"
+            value: custom
+        default: fastchannels_adb
+      - name: ADB_VOLUME_CUSTOM
+        type: very_dangerous_raw_string
+        description: Only used when ADB_VOLUME is set to Custom. Enter the name of your existing adb volume, exactly as shown in Portainer under Volumes.
     timeout: 40
 
   - title: Create a FileBot Stack in Portainer

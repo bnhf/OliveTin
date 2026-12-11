@@ -270,15 +270,15 @@ running the icon switches from purple (default) to green.
 
 | Location | What was added |
 |----------|---------------|
-| `fastchannels.sh` | Shell script: args dvr/$1 TAG/$2 DOMAIN/$3 HOST_PORT/$4 TZ/$5 |
+| `fastchannels.sh` | Shell script: args TAG/$1 DOMAIN/$2 HOST_PORT/$3 DOCKER_RUNTIME/$4 GPU_DEVICE/$5 GPU_DEVICE2/$6 WSL_LIB_DIR/$7 NVIDIA_VISIBLE_DEVICES/$8 NVIDIA_DRIVER_CAPABILITIES/$9 DATA_VOLUME/${10} DATA_VOLUME_CUSTOM/${11} ADB_VOLUME/${12} ADB_VOLUME_CUSTOM/${13} (no dvr). Calls `one-clickVolume` (one-click.sh) per volume to set DATA_EXTERNAL/ADB_EXTERNAL from whether the volume already exists in Portainer |
 | `fastchannels.yaml` | Compose file: image `ghcr.io/kineticman/fastchannels`, container port 5523 |
-| `fastchannels.env` | Defaults: TAG=latest, DOMAIN=localdomain, HOST_PORT=5523, TZ=America/New_York |
-| `config.yaml` action block | `id: fastchannels`, port 5523, 5 arguments (dvr, TAG, DOMAIN, HOST_PORT, TZ) |
+| `fastchannels.env` | Sample values for all 15 compose vars (TAG, CONTAINER_NAME, CONTAINER_HOSTNAME, DOMAIN, DOCKER_RUNTIME, GPU_DEVICE, GPU_DEVICE2, HOST_PORT, NVIDIA_*, WSL_LIB_DIR, DATA_VOLUME, DATA_EXTERNAL, ADB_VOLUME, ADB_EXTERNAL) |
+| `config.yaml` action block | `id: fastchannels`, port 5523, 13 arguments (TAG, DOMAIN, HOST_PORT + dropdowns for GPU and NVIDIA settings, and a dropdown + blank custom-name field for each volume) |
 | `config.yaml` Debug Log Viewer | `value: fastchannels` |
 | `config.yaml` Docker-Compose Examples | `value: fastchannels` |
 | `config.yaml` Delete Extension | `value: fastchannels+fastchannels:latest` (no custom channels source) |
 | `config.yaml` Dashboard block | `- title: Create a FastChannels Stack in Portainer` |
-| `tm_olivetin-dropdown.user.js` | ACTIONS entry with getDvrArgument(), TAG, DOMAIN, HOST_PORT, TZ |
+| `tm_olivetin-dropdown.user.js` | ACTIONS entry mirroring the 13 config.yaml arguments (no getDvrArgument()); the custom-name fields use `optional: true` |
 | `tm_extensions-dropdown.user.js` | `{ id: "fastchannels", label: "FastChannels", defaultPort: "5523" }` |
 | `listactivewebuis.sh` | `"fastchannels:5523"` |
 | `listrunningcontainers.sh` | `"fastchannels:5523"` |

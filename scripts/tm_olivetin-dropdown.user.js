@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         OliveTin Dropdown for CDVR WebUI
 // @namespace    local
-// @version      2026.09.22.1047
+// @version      2026.12.05.0025
 // @description  Adds OliveTin dropdown to Channels UI; runs OliveTin actions with dynamic forms
 // @author       bnhf
 // @match        http*://*/admin/*
@@ -1042,11 +1042,19 @@
       label: "FastChannels",
       title: "Create a FastChannels Stack in Portainer",
       arguments: [
-        getDvrArgument(),
         { name: "TAG", label: "Tag", default: "latest", description: "The version of the container you'd like to run" },
-        { name: "DOMAIN", label: "Domain", default: "localdomain", description: "Your LAN's domain (usually local or localdomain)" },
+        { name: "DOMAIN", label: "Domain", default: "localdomain", description: "Your LAN's domain (usually local or localdomain). Separate multiple domains with spaces" },
         { name: "HOST_PORT", label: "Host Port", default: "5523", description: "Use recommended port, or change if already in use" },
-        { name: "TZ", label: "Timezone", default: "${TZ}", description: "Your local timezone in Linux tz format" },
+        { name: "DOCKER_RUNTIME", label: "Docker Runtime", default: "runc", description: "Built-in Capture only. Set to nvidia for an NVIDIA GPU (requires NVIDIA container toolkit on Linux)", options: [{ display: "runc", value: "runc" }, { display: "nvidia", value: "nvidia" }] },
+        { name: "GPU_DEVICE", label: "GPU Device", default: "/dev/null", description: "Built-in Capture only. Set to /dev/dri for an Intel or AMD GPU on Linux or Windows. Device must exist on the host", options: [{ display: "/dev/null", value: "/dev/null" }, { display: "/dev/dri", value: "/dev/dri" }, { display: "/dev/dri/renderD128", value: "/dev/dri/renderD128" }, { display: "/dev/dri/renderD129", value: "/dev/dri/renderD129" }] },
+        { name: "GPU_DEVICE2", label: "GPU Device 2", default: "/dev/null", description: "Built-in Capture on Windows Intel or AMD only. Set to /dev/dxg with GPU_DEVICE=/dev/dri and WSL_LIB_DIR=/usr/lib/wsl", options: [{ display: "/dev/null", value: "/dev/null" }, { display: "/dev/dxg", value: "/dev/dxg" }] },
+        { name: "WSL_LIB_DIR", label: "WSL Lib Dir", default: "/dev/null", description: "Built-in Capture on Windows Intel or AMD only. Set to /usr/lib/wsl with GPU_DEVICE2=/dev/dxg", options: [{ display: "/dev/null", value: "/dev/null" }, { display: "/usr/lib/wsl", value: "/usr/lib/wsl" }] },
+        { name: "NVIDIA_VISIBLE_DEVICES", label: "NVIDIA Visible Devices", default: "#", description: "Built-in Capture only. Set to all alongside DOCKER_RUNTIME=nvidia and NVIDIA_DRIVER_CAPABILITIES=all. Leave as none for no NVIDIA GPU", options: [{ display: "none", value: "#" }, { display: "all", value: "all" }] },
+        { name: "NVIDIA_DRIVER_CAPABILITIES", label: "NVIDIA Driver Capabilities", default: "#", description: "Built-in Capture only. Set to all alongside DOCKER_RUNTIME=nvidia and NVIDIA_VISIBLE_DEVICES=all. Leave as none for no NVIDIA GPU", options: [{ display: "none", value: "#" }, { display: "all", value: "all" }] },
+        { name: "DATA_VOLUME", label: "Data Volume", default: "fastchannels_data", description: "Existing users: this name has changed along the way, so confirm your data volume's name in Portainer under Volumes. An existing volume is reused; fastchannels_data is created if it doesn't exist (new install). Custom names must already exist", options: [{ display: "fastchannels_db_data", value: "fastchannels_db_data" }, { display: "fastchannels_data", value: "fastchannels_data" }, { display: "Custom (Enter name below)", value: "custom" }] },
+        { name: "DATA_VOLUME_CUSTOM", label: "Data Volume Custom", placeholder: "Only used when Data Volume is Custom", description: "Name of your existing data volume, exactly as shown in Portainer under Volumes", optional: true },
+        { name: "ADB_VOLUME", label: "ADB Volume", default: "fastchannels_adb", description: "Existing users: this name has changed along the way, so confirm your adb volume's name in Portainer under Volumes. An existing volume is reused; fastchannels_adb is created if it doesn't exist (new install). Custom names must already exist", options: [{ display: "fastchannels_adb_keys", value: "fastchannels_adb_keys" }, { display: "fastchannels_adb", value: "fastchannels_adb" }, { display: "Custom (Enter name below)", value: "custom" }] },
+        { name: "ADB_VOLUME_CUSTOM", label: "ADB Volume Custom", placeholder: "Only used when ADB Volume is Custom", description: "Name of your existing adb volume, exactly as shown in Portainer under Volumes", optional: true },
       ],
     },
     {

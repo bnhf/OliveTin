@@ -1,23 +1,32 @@
 services:
+  # 2026.12.03
+  # GitHub home for this project with setup instructions: https://github.com/kineticman/FastChannels
+  # Docker container home for this project: https://github.com/kineticman/FastChannels/pkgs/container/fastchannels
   fastchannels: # This docker-compose typically requires no editing. Use the Environment variables section of Portainer to set your values.
-    # 2026.09.29
-    # GitHub home for this project with setup instructions: https://github.com/kineticman/FastChannels
-    # Docker container home for this project: https://github.com/kineticman/FastChannels/pkgs/container/fastchannels
     image: ghcr.io/kineticman/fastchannels:${TAG:-latest}
-    container_name: fastchannels
-    dns_search: ${DOMAIN:-localdomain}
+    container_name: ${CONTAINER_NAME:-fastchannels}
+    hostname: ${CONTAINER_HOSTNAME:-fastchannels}
+    dns_search: ${DOMAIN:-localdomain} # Specify the name of your LAN's domain, usually local or localdomain
+    runtime: ${DOCKER_RUNTIME:-runc} # Built-in Capture on Linux NVIDIA only. Set DOCKER_RUNTIME=nvidia (experimental). Requires the NVIDIA Container Toolkit.
+    devices:
+      - ${GPU_DEVICE:-/dev/null} # Built-in Capture with an Intel or AMD GPU. Set GPU_DEVICE=/dev/dri on Linux or Windows. Left at the default it passes /dev/null, which always exists and does nothing.
+      - ${GPU_DEVICE2:-/dev/null} # Built-in Capture on Windows (Docker Desktop/WSL2) Intel or AMD only. Set GPU_DEVICE2=/dev/dxg alongside GPU_DEVICE=/dev/dri and WSL_LIB_DIR=/usr/lib/wsl. First run wsl --update, then check that docker run --rm --privileged alpine ls /dev/dri lists renderD128. Left at the default it passes /dev/null. Not needed for NVIDIA.
     ports:
-      - ${HOST_PORT:-5523}:5523
+      - ${HOST_PORT:-5523}:5523 # Port used for the FastChannels web UI, M3U playlists and XMLTV guides
     environment:
-      - TZ=${TZ:-America/New_York}
-      - FASTCHANNELS_SERVER_URL=${FASTCHANNELS_SERVER_URL:-http://192.168.1.50:5523}
-      - CHANNELS_DVR_SERVER_URL=${CHANNELS_DVR_SERVER_URL:-http://192.168.1.60:8089}
+      # ── NVIDIA GPU ──────────────────────────────────────────────────────────
+      # Used by the Built-in Capture hardware encoder. Not needed for Intel or AMD.
+      - NVIDIA_VISIBLE_DEVICES=${NVIDIA_VISIBLE_DEVICES} # Set to all alongside DOCKER_RUNTIME=nvidia to expose an NVIDIA GPU. Empty means no GPU and is the default.
+      - NVIDIA_DRIVER_CAPABILITIES=${NVIDIA_DRIVER_CAPABILITIES} # Set to all alongside NVIDIA_VISIBLE_DEVICES=all for the NVIDIA encoder. Empty is the default.
     volumes:
-      - db_data:/data
-      - adb_keys:/root/.android
+      - fastchannels_data:/data # Database, caches and the Built-in Capture add-on
+      - fastchannels_adb:/root/.android # Persistent adb key for FastChannels Player and Fire TV pairing
+      - ${WSL_LIB_DIR:-/dev/null}:${WSL_LIB_DIR:-/dev/null}:ro # Built-in Capture on Windows (Docker Desktop/WSL2) Intel or AMD only. Set WSL_LIB_DIR=/usr/lib/wsl to pass in the D3D12 libraries that go with GPU_DEVICE2=/dev/dxg. Left at the default it mounts /dev/null over itself, which does nothing.
     restart: unless-stopped
 volumes:
-  db_data:
-  adb_keys:
-
-# A sample set of Environment variables can be found below -- copy and paste into Portainer-Stacks Environment variables section in Advanced mode.
+  fastchannels_data:
+    name: ${DATA_VOLUME:-fastchannels_data} # Already running FastChannels? The volume name has changed along the way -- check yours in Portainer under Volumes (e.g. fastchannels_db_data) and set DATA_VOLUME to it.
+    external: ${DATA_EXTERNAL:-false} # Set to true when DATA_VOLUME already exists (docker run or an older stack) -- keeps docker compose down -v from deleting it. With true, the volume must already exist.
+  fastchannels_adb:
+    name: ${ADB_VOLUME:-fastchannels_adb} # Already running FastChannels? Check your adb volume's name in Portainer under Volumes (e.g. fastchannels_adb_keys) and set ADB_VOLUME to it.
+    external: ${ADB_EXTERNAL:-false} # Set to true when ADB_VOLUME already exists. With true, the volume must already exist.

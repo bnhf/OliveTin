@@ -1,6 +1,6 @@
 #!/bin/bash
 # one-click.sh
-# 2026.08.29
+# 2026.12.05
 # Shared helpers for the OliveTin One-Click scripts that call portainerstack.sh. Source near the top: source /config/one-click.sh
 # It's sourced, so $0 is the calling script -- this file sets up that script's debug log, helpers, /tmp paths, and exit-banner trap.
 
@@ -44,6 +44,66 @@ one-clickCreateStack() {
   [[ ${synologyDirs+x} ]] && printf "%s\n" "${synologyDirs[@]}" > "$dirsFile"
   sed -i '/=#/d' "$envFile"
   /config/portainerstack.sh "$extension" "$@" || exit 1
+}
+
+# one-clickPortainerApi -- set portainerApi (base URL) and portainerEnv (endpoint Id) the same way portainerstack.sh finds them
+#   1 if Portainer can't be reached, with the reason in portainerApiError. curl exit 6 = PORTAINER_HOST didn't resolve (usually a search domain issue).
+one-clickPortainerApi() {
+  local envName=${PORTAINER_NAME:-local} base response
+  for base in "http://$PORTAINER_HOST:9000/api" "https://$PORTAINER_HOST:${PORTAINER_PORT:-9443}/api"; do
+    response=$(curl -s -k -H "X-API-Key: $PORTAINER_TOKEN" "$base/endpoints")
+    (( $? == 6 )) && {
+      portainerApiError="couldn't resolve PORTAINER_HOST \"$PORTAINER_HOST\". If it's a LAN hostname or a Tailscale MagicDNS name, make sure your LAN domain and/or tailnet (tailxxxxx.ts.net) are included in DOMAIN (search domains) in your OliveTin stack, or use an IP address."
+      return 1
+    }
+    portainerEnv=$(jq -r --arg envName "$envName" '.[]? | select(.Name==$envName) | .Id' <<<"$response" 2>/dev/null)
+    [[ -n $portainerEnv ]] && { portainerApi=$base; return 0; }
+  done
+  portainerApiError="couldn't find Portainer environment \"$envName\" at $PORTAINER_HOST (tried port 9000 and ${PORTAINER_PORT:-9443})"
+  return 1
+}
+
+# one-clickVolumeExists <name> -- 0 if the Docker volume exists in the Portainer environment, 1 if it doesn't, 2 if Portainer couldn't be asked (reason in volumeCheckError)
+#   Lists volumes (filtered by name) rather than inspecting /volumes/<name>: Portainer's inspect proxy can answer a missing volume with a 5xx instead of 404.
+#   The name filter is a partial match, so jq checks for the exact name. Docker returns "Volumes": null when nothing matches.
+one-clickVolumeExists() {
+  local response
+  [[ -n $portainerApi ]] || one-clickPortainerApi || { volumeCheckError=$portainerApiError; return 2; }
+  response=$(curl -s -k -G -H "X-API-Key: $PORTAINER_TOKEN" --data-urlencode "filters={\"name\":[\"$1\"]}" "$portainerApi/endpoints/$portainerEnv/docker/volumes")
+  jq -e --arg name "$1" 'if has("Volumes") then (.Volumes // []) | any(.Name == $name) else error end' <<<"$response" >/dev/null 2>&1
+  case $? in
+    0) return 0 ;;
+    1) return 1 ;;
+    *) volumeCheckError="unexpected answer listing volumes from $portainerApi (environment $portainerEnv): ${response:0:200}"
+       return 2 ;;
+  esac
+}
+
+# one-clickVolume <label> <choice> <customName> <newName> -- set oneClickVolume/oneClickVolumeExternal for one named volume
+#   <choice> "custom" uses <customName>. Existing volume = external true. Missing <newName> = external false (new install, compose creates it).
+#   Anything else missing (an older name or a custom name) = exit 1, so a typo never quietly starts over with an empty volume.
+one-clickVolume() {
+  local label="$1" name="$2" newName="$4"
+  [[ $name == custom ]] && name="$3"
+  [[ $name =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]+$ ]] || {
+    redEcho "\n$label volume: \"$name\" isn't a valid Docker volume name. With Custom selected, enter your existing volume's name in the custom field."
+    exit 1
+  }
+  oneClickVolume=$name
+  one-clickVolumeExists "$name"
+  case $? in
+    0) oneClickVolumeExternal=true
+       greenEcho "\n$label volume:" "using existing volume $name" ;;
+    1) [[ $name == "$newName" ]] || {
+         redEcho "\n$label volume: $name doesn't exist." "Confirm your volume's name in Portainer under Volumes, or choose $newName for a new install."
+         exit 1
+       }
+       oneClickVolumeExternal=false
+       greenEcho "\n$label volume:" "$name not found -- it will be created (new install)" ;;
+    *) redEcho "\n$label volume: couldn't ask Portainer whether $name exists --" "$volumeCheckError"
+       echo "Check PORTAINER_HOST, PORTAINER_TOKEN, PORTAINER_PORT and PORTAINER_NAME in your OliveTin stack."
+       exit 1 ;;
+  esac
 }
 
 # one-clickWaitForUp [url=http://$extensionURL] [label] [maxTries=60, 0=forever] -- poll until it answers; exit 1 when tries run out
