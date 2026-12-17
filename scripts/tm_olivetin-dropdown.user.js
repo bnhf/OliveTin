@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         OliveTin Dropdown for CDVR WebUI
 // @namespace    local
-// @version      2026.12.05.0025
+// @version      2026.12.11.0241
 // @description  Adds OliveTin dropdown to Channels UI; runs OliveTin actions with dynamic forms
 // @author       bnhf
 // @match        http*://*/admin/*
+// @match        http*://*/admin
 // @run-at       document-idle
 //
 // @require      https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js
@@ -1818,255 +1819,364 @@
   }
 
   // ============================================================
-  // MODAL UI (Channels DVR style - light theme)
+  // MODAL UI
+  // Uses the Channels DVR WebUI theme variables (--popover, --border,
+  // --primary, --radius, ...) so the modal follows light/dark mode, the
+  // named themes and the accent color. The var() fallbacks reproduce the
+  // original light look on older DVR builds that don't define them.
   // ============================================================
 
   const MODAL_STYLE_ID = "tm-olivetin-modal-style";
   const MODAL_ROOT_ID = "tm-olivetin-modal-root";
 
+  // True when the page defines the new WebUI's theme variables
+  function hasThemeVars() {
+    return getComputedStyle(document.documentElement).getPropertyValue("--popover").trim() !== "";
+  }
+
+  // Resolve a CSS color expression (e.g. "var(--background)") to #rrggbb.
+  // xterm needs plain hex/rgb; the theme uses oklch(), so render it to a
+  // 1px canvas to get sRGB values.
+  function resolveCssColor(expr, fallback) {
+    try {
+      const probe = document.createElement("span");
+      probe.style.display = "none";
+      probe.style.color = expr;
+      document.body.appendChild(probe);
+      const computed = getComputedStyle(probe).color;
+      probe.remove();
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = computed;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+      if (!a) return fallback;
+      return "#" + [r, g, b].map(x => x.toString(16).padStart(2, "0")).join("");
+    } catch {
+      return fallback;
+    }
+  }
+
+  function isLightColor(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.5;
+  }
+
+  // xterm theme matched to the page: terminal uses the page background and
+  // text color; light themes get a darker ANSI palette so colored output
+  // stays readable.
+  function getTerminalTheme() {
+    if (!hasThemeVars()) {
+      return { background: "#1e1e1e", foreground: "#d4d4d4" };
+    }
+    const background = resolveCssColor("var(--background)", "#1e1e1e");
+    const foreground = resolveCssColor("var(--foreground)", "#d4d4d4");
+    const theme = { background, foreground, cursor: foreground, cursorAccent: background };
+    if (isLightColor(background)) {
+      Object.assign(theme, {
+        black: "#1f2328", red: "#cf222e", green: "#116329", yellow: "#7d4e00",
+        blue: "#0550ae", magenta: "#8250df", cyan: "#1b7c83", white: "#6e7781",
+        brightBlack: "#57606a", brightRed: "#a40e26", brightGreen: "#1a7f37", brightYellow: "#633c01",
+        brightBlue: "#218bff", brightMagenta: "#a475f9", brightCyan: "#3192aa", brightWhite: "#8c959f",
+        selectionBackground: "#0550ae33",
+      });
+    } else {
+      theme.selectionBackground = "#ffffff33";
+    }
+    return theme;
+  }
+
+  const ICON_X = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`;
+  const ICON_CHEVRON_DOWN = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+
   function injectModalStylesOnce() {
     if (document.getElementById(MODAL_STYLE_ID)) return;
 
+    const R = `#${MODAL_ROOT_ID}`;
     const css = `
-      /* Reset any inherited styles that might interfere */
-      #${MODAL_ROOT_ID}, #${MODAL_ROOT_ID} * {
-        box-sizing: border-box;
-      }
+      ${R} {
+        --tm-bg: var(--popover, #fff);
+        --tm-fg: var(--popover-foreground, #333);
+        --tm-muted: var(--muted, #f8f9fa);
+        --tm-muted-fg: var(--muted-foreground, #888);
+        --tm-border: var(--border, #e5e5e5);
+        --tm-input: var(--input, #ccc);
+        --tm-ring: var(--ring, #4a90d9);
+        --tm-primary: var(--primary, #4CAF50);
+        --tm-primary-fg: var(--primary-foreground, #fff);
+        --tm-destructive: var(--destructive, #e53935);
+        --tm-radius: var(--radius, 6px);
 
-      #${MODAL_ROOT_ID} {
         position: fixed !important;
-        top: 0 !important;
-        left: 0 !important;
-        right: 0 !important;
-        bottom: 0 !important;
+        inset: 0 !important;
         z-index: 999999 !important;
         display: flex !important;
         align-items: flex-start;
         justify-content: center;
-        padding-top: 40px;
+        padding: 2rem 1rem;
+        font-family: inherit;
       }
 
-      #${MODAL_ROOT_ID} .tm-backdrop {
+      ${R}, ${R} * { box-sizing: border-box; }
+
+      ${R} .tm-backdrop {
         position: absolute !important;
-        top: 0 !important;
-        left: 0 !important;
-        right: 0 !important;
-        bottom: 0 !important;
+        inset: 0 !important;
         background: rgba(0, 0, 0, 0.5);
+        animation: tm-modal-fade 0.1s ease-out;
+      }
+      ${R}.tm-themed .tm-backdrop {
+        background: rgba(0, 0, 0, 0.1);
+        backdrop-filter: blur(4px);
+        -webkit-backdrop-filter: blur(4px);
       }
 
-      #${MODAL_ROOT_ID} .tm-dialog {
+      ${R} .tm-dialog {
         position: relative !important;
-        width: min(980px, 95vw);
-        max-height: 90vh;
-        background: #fff;
-        border-radius: 8px;
-        box-shadow: 0 4px 24px rgba(0, 0, 0, 0.25);
-        overflow: hidden;
+        z-index: 1;
+        width: min(880px, 100%);
+        max-height: calc(100vh - 4rem);
         display: flex;
         flex-direction: column;
-        font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-        z-index: 1;
+        overflow: hidden;
+        background: var(--tm-bg);
+        color: var(--tm-fg);
+        border-radius: calc(var(--tm-radius) + 4px);
+        box-shadow: 0 0 0 1px color-mix(in oklab, var(--tm-fg) 10%, transparent),
+                    0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+        font-size: 14px;
+        line-height: 20px;
+        animation: tm-modal-zoom 0.1s ease-out;
       }
 
-      #${MODAL_ROOT_ID} .tm-header {
+      @keyframes tm-modal-fade { from { opacity: 0; } to { opacity: 1; } }
+      @keyframes tm-modal-zoom { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+
+      ${R} .tm-header {
         display: flex;
         align-items: center;
-        gap: 16px;
-        padding: 20px 20px 16px;
-        background: linear-gradient(to bottom, #f8f9fa, #fff);
-        border-bottom: 1px solid #e5e5e5;
+        gap: 12px;
+        padding: 24px 56px 16px 24px;
       }
 
-      #${MODAL_ROOT_ID} .tm-header-icon {
-        width: 64px;
-        height: 64px;
-        border-radius: 8px;
+      ${R} .tm-header-icon {
+        width: 40px;
+        height: 40px;
+        padding: 6px;
+        border-radius: var(--tm-radius);
+        background: var(--tm-muted);
         display: flex;
         align-items: center;
         justify-content: center;
         flex-shrink: 0;
         overflow: hidden;
       }
+      ${R} .tm-header-icon img { width: 100%; height: 100%; object-fit: contain; }
 
-      #${MODAL_ROOT_ID} .tm-header-icon img {
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
+      ${R} .tm-header-text { flex: 1; min-width: 0; }
+
+      ${R} .tm-title {
+        margin: 0 0 4px;
+        font-size: 16px;
+        line-height: 1.2;
+        font-weight: 500;
+        color: var(--tm-fg);
       }
 
-      #${MODAL_ROOT_ID} .tm-header-text {
-        flex: 1;
-      }
-
-      #${MODAL_ROOT_ID} .tm-title {
-        font-size: 22px;
-        font-weight: 600;
-        color: #333;
-        margin: 0 0 2px;
-      }
-
-      #${MODAL_ROOT_ID} .tm-subtitle {
-        font-size: 13px;
-        color: #888;
+      ${R} .tm-subtitle {
         margin: 0;
+        font-size: 14px;
+        line-height: 20px;
+        color: var(--tm-muted-fg);
       }
 
-      #${MODAL_ROOT_ID} .tm-close {
+      ${R} .tm-close {
         position: absolute;
         top: 12px;
         right: 12px;
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid transparent;
+        border-radius: calc(var(--tm-radius) - 2px);
         background: transparent;
-        border: none;
-        color: #999;
-        font-size: 28px;
-        line-height: 1;
+        color: var(--tm-muted-fg);
         cursor: pointer;
-        padding: 4px 8px;
-        border-radius: 4px;
+        transition: background-color 0.15s, color 0.15s;
       }
-      #${MODAL_ROOT_ID} .tm-close:hover {
-        color: #333;
-        background: rgba(0, 0, 0, 0.05);
+      ${R} .tm-close svg { width: 16px; height: 16px; }
+      ${R} .tm-close:hover { background: var(--tm-muted); color: var(--tm-fg); }
+      ${R} .tm-close:focus-visible {
+        outline: none;
+        border-color: var(--tm-ring);
+        box-shadow: 0 0 0 3px color-mix(in oklab, var(--tm-ring) 50%, transparent);
       }
 
-      #${MODAL_ROOT_ID} .tm-body {
-        padding: 20px;
-        color: #333;
-        font-size: 14px;
+      ${R} .tm-body {
+        padding: 4px 24px 24px;
         overflow-y: auto;
       }
 
-      #${MODAL_ROOT_ID} .tm-field {
-        margin-bottom: 16px;
-      }
+      ${R} .tm-field { margin-bottom: 16px; }
 
-      #${MODAL_ROOT_ID} .tm-label-row {
+      ${R} .tm-label-row {
         display: flex;
         justify-content: space-between;
         align-items: baseline;
-        margin-bottom: 6px;
+        gap: 12px;
+        margin-bottom: 8px;
       }
 
-      #${MODAL_ROOT_ID} .tm-label {
-        font-weight: 600;
-        color: #333;
+      ${R} .tm-label {
         font-size: 14px;
+        font-weight: 500;
+        color: var(--tm-fg);
       }
 
-      #${MODAL_ROOT_ID} .tm-description {
+      ${R} .tm-description {
         font-size: 12px;
-        color: #888;
-        font-weight: 400;
+        line-height: 16px;
+        color: var(--tm-muted-fg);
+        text-align: right;
       }
 
-      #${MODAL_ROOT_ID} .tm-input,
-      #${MODAL_ROOT_ID} .tm-select {
+      ${R} .tm-input,
+      ${R} .tm-select {
         width: 100%;
-        box-sizing: border-box;
-        background: #fff;
-        color: #333;
-        border: 1px solid #ccc;
-        border-radius: 4px;
-        padding: 10px 12px;
+        height: 32px;
+        margin: 0;
+        padding: 0 10px;
+        border: 1px solid var(--tm-input);
+        border-radius: var(--tm-radius);
+        background: transparent;
+        color: var(--tm-fg);
+        font: inherit;
         font-size: 14px;
         outline: none;
         transition: border-color 0.15s, box-shadow 0.15s;
       }
-      #${MODAL_ROOT_ID} .tm-input:focus,
-      #${MODAL_ROOT_ID} .tm-select:focus {
-        border-color: #4a90d9;
-        box-shadow: 0 0 0 3px rgba(74, 144, 217, 0.15);
+      .dark ${R} .tm-input,
+      .dark ${R} .tm-select { background: color-mix(in oklab, var(--tm-input) 30%, transparent); }
+      ${R} .tm-input::placeholder { color: var(--tm-muted-fg); }
+      ${R} .tm-input:focus,
+      ${R} .tm-select:focus {
+        border-color: var(--tm-ring);
+        box-shadow: 0 0 0 3px color-mix(in oklab, var(--tm-ring) 50%, transparent);
       }
-      #${MODAL_ROOT_ID} .tm-input::placeholder {
-        color: #999;
+      ${R} .tm-input.tm-invalid,
+      ${R} .tm-select.tm-invalid {
+        border-color: var(--tm-destructive);
+        box-shadow: 0 0 0 3px color-mix(in oklab, var(--tm-destructive) 20%, transparent);
       }
-      #${MODAL_ROOT_ID} .tm-select {
-        cursor: pointer;
+      ${R} .tm-input:disabled,
+      ${R} .tm-select:disabled { opacity: 0.5; cursor: not-allowed; }
+
+      ${R} .tm-select-wrap { position: relative; }
+      ${R} .tm-select {
         appearance: none;
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23666' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
-        background-repeat: no-repeat;
-        background-position: right 12px center;
-        padding-right: 36px;
+        -webkit-appearance: none;
+        padding-right: 32px;
+        cursor: pointer;
+      }
+      ${R} .tm-select option { background: var(--tm-bg); color: var(--tm-fg); }
+      ${R} .tm-select-wrap svg {
+        position: absolute;
+        top: 50%;
+        right: 10px;
+        width: 16px;
+        height: 16px;
+        transform: translateY(-50%);
+        color: var(--tm-muted-fg);
+        pointer-events: none;
       }
 
-      #${MODAL_ROOT_ID} .tm-term-wrap {
-        margin-top: 8px;
-        background: #1e1e1e;
-        border: 1px solid #ccc;
-        border-radius: 6px;
-        overflow: hidden;
+      ${R} .tm-term-wrap {
         display: none;
+        margin-top: 8px;
+        border: 1px solid var(--tm-border);
+        border-radius: var(--tm-radius);
+        overflow: hidden;
       }
 
-      #${MODAL_ROOT_ID} .tm-term-head {
+      ${R} .tm-term-head {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        padding: 8px 12px;
-        background: #2d2d2d;
-        border-bottom: 1px solid #444;
-        color: #ccc;
+        padding: 6px 12px;
+        background: color-mix(in oklab, var(--tm-muted) 50%, transparent);
+        border-bottom: 1px solid var(--tm-border);
+        color: var(--tm-muted-fg);
         font-size: 12px;
+        line-height: 16px;
         font-weight: 500;
       }
 
-      #${MODAL_ROOT_ID} .tm-term-status {
-        color: #8BC34A;
-      }
+      ${R} .tm-term-status[data-state="done"] { color: #22c55e; }
+      ${R} .tm-term-status[data-state="error"] { color: var(--tm-destructive); }
 
-      #${MODAL_ROOT_ID} .tm-term {
+      ${R} .tm-term {
         height: 280px;
         padding: 8px;
       }
 
-      #${MODAL_ROOT_ID} .tm-footer {
+      ${R} .tm-footer {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        padding: 16px 20px;
-        background: #f8f9fa;
-        border-top: 1px solid #e5e5e5;
-      }
-
-      #${MODAL_ROOT_ID} .tm-footer-left {
-        display: flex;
         gap: 8px;
+        padding: 16px 24px;
+        background: color-mix(in oklab, var(--tm-muted) 50%, transparent);
+        border-top: 1px solid var(--tm-border);
       }
 
-      #${MODAL_ROOT_ID} .tm-footer-right {
-        display: flex;
-        gap: 8px;
-      }
+      ${R} .tm-footer-left,
+      ${R} .tm-footer-right { display: flex; gap: 8px; }
 
-      #${MODAL_ROOT_ID} .tm-btn {
-        border-radius: 4px;
-        padding: 10px 20px;
-        border: none;
+      ${R} .tm-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 32px;
+        padding: 0 12px;
+        border: 1px solid transparent;
+        border-radius: var(--tm-radius);
+        font: inherit;
         font-size: 14px;
-        font-weight: 600;
+        font-weight: 500;
+        white-space: nowrap;
         cursor: pointer;
-        transition: background-color 0.15s;
+        transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+      }
+      ${R} .tm-btn:focus-visible {
+        outline: none;
+        border-color: var(--tm-ring);
+        box-shadow: 0 0 0 3px color-mix(in oklab, var(--tm-ring) 50%, transparent);
       }
 
-      #${MODAL_ROOT_ID} .tm-btn-cancel {
-        background: #e9e9e9;
-        color: #333;
+      ${R} .tm-btn-cancel {
+        background: var(--tm-bg);
+        color: var(--tm-fg);
+        border-color: var(--tm-border);
       }
-      #${MODAL_ROOT_ID} .tm-btn-cancel:hover {
-        background: #ddd;
+      .dark ${R} .tm-btn-cancel {
+        background: color-mix(in oklab, var(--tm-input) 30%, transparent);
+        border-color: var(--tm-input);
       }
+      ${R} .tm-btn-cancel:hover { background: var(--tm-muted); }
 
-      #${MODAL_ROOT_ID} .tm-btn-run {
-        background: #4CAF50;
-        color: #fff;
+      ${R} .tm-btn-run {
+        background: var(--tm-primary);
+        color: var(--tm-primary-fg);
       }
-      #${MODAL_ROOT_ID} .tm-btn-run:hover {
-        background: #43A047;
-      }
+      ${R} .tm-btn-run:hover { background: color-mix(in oklab, var(--tm-primary) 80%, transparent); }
 
-      #${MODAL_ROOT_ID} .tm-btn:disabled {
-        opacity: 0.6;
+      ${R} .tm-btn:disabled {
+        opacity: 0.5;
         cursor: not-allowed;
       }
     `;
@@ -2074,7 +2184,6 @@
     const style = document.createElement("style");
     style.id = MODAL_STYLE_ID;
     style.textContent = css;
-    // Use appendChild for better cross-browser compatibility
     (document.head || document.documentElement).appendChild(style);
   }
 
@@ -2108,10 +2217,13 @@
         return `
           <div class="tm-field">
             ${labelHtml}
-            <select class="tm-select" data-arg="${arg.name}" ${arg.optional ? '' : 'required'}>
-              ${arg.placeholder ? `<option value="" disabled selected>${arg.placeholder}</option>` : ''}
-              ${optionsHtml}
-            </select>
+            <div class="tm-select-wrap">
+              <select class="tm-select" data-arg="${arg.name}" ${arg.optional ? '' : 'required'}>
+                ${arg.placeholder ? `<option value="" disabled selected>${arg.placeholder}</option>` : ''}
+                ${optionsHtml}
+              </select>
+              ${ICON_CHEVRON_DOWN}
+            </div>
           </div>
         `;
       }
@@ -2134,17 +2246,18 @@
 
     const root = document.createElement("div");
     root.id = MODAL_ROOT_ID;
+    if (hasThemeVars()) root.classList.add("tm-themed");
     root.innerHTML = `
       <div class="tm-backdrop"></div>
-      <div class="tm-dialog" role="dialog" aria-modal="true">
-        <button class="tm-close" title="Close" aria-label="Close">&times;</button>
+      <div class="tm-dialog" role="dialog" aria-modal="true" aria-labelledby="tm-olivetin-modal-title">
+        <button class="tm-close" title="Close" aria-label="Close">${ICON_X}</button>
 
         <div class="tm-header">
           <div class="tm-header-icon">
             <img src="https://raw.githubusercontent.com/OliveTin/OliveTin/main/frontend/OliveTinLogo.png" alt="OliveTin" />
           </div>
           <div class="tm-header-text">
-            <h2 class="tm-title">${action.title}</h2>
+            <h2 class="tm-title" id="tm-olivetin-modal-title">${action.title}</h2>
             <p class="tm-subtitle">OliveTin Action</p>
           </div>
         </div>
@@ -2220,8 +2333,10 @@
           convertEol: true,
           scrollback: 5000,
           fontSize: 12,
-          theme: { background: "#1e1e1e", foreground: "#d4d4d4" },
+          theme: getTerminalTheme(),
         });
+        // Match the terminal's padding area to its background
+        termEl.style.background = term.options.theme.background;
 
         const FitCtor = getFitAddonCtor();
         if (FitCtor) {
@@ -2268,8 +2383,8 @@
         }
 
         if (!value && !argDef?.optional) {
-          field.style.borderColor = "#e53935";
-          setTimeout(() => (field.style.borderColor = "#ccc"), 900);
+          field.classList.add("tm-invalid");
+          setTimeout(() => field.classList.remove("tm-invalid"), 900);
           hasError = true;
         } else {
           argValues[argName] = value;
@@ -2287,6 +2402,7 @@
 
       const t = ensureTerminal();
       t.reset();
+      statusEl.dataset.state = "running";
       statusEl.textContent = "Running...";
 
       try {
@@ -2310,6 +2426,7 @@
         const output = obj?.logEntry?.output ?? null;
         const exitCode = obj?.logEntry?.exitCode;
 
+        statusEl.dataset.state = typeof exitCode === "number" && exitCode !== 0 ? "error" : "done";
         statusEl.textContent = `Done${typeof exitCode === "number" ? ` (exit ${exitCode})` : ""}`;
 
         if (output) {
@@ -2323,6 +2440,7 @@
           setTimeout(() => fit.fit(), 50);
         }
       } catch (e) {
+        statusEl.dataset.state = "error";
         statusEl.textContent = "Error";
         t.write(`\r\n\x1b[31mERROR: ${String(e)}\x1b[0m\r\n`);
       } finally {
@@ -2343,7 +2461,507 @@
   }
 
   // ============================================================
-  // NAVBAR MENU INJECTION
+  // HEADER MENUS (Channels DVR WebUI with sidebar layout)
+  // Buttons in the top header, next to the Activity icon, that open menus
+  // styled like the WebUI's own dropdown menus. Colors, radius and fonts
+  // come from the WebUI's theme variables, so they follow light/dark mode,
+  // the named themes and the accent color.
+  //
+  // Keep this section identical in tm_olivetin-dropdown.user.js and
+  // tm_extensions-dropdown.user.js: both scripts add their buttons to the
+  // same #tm-hm-bar container and share one stylesheet.
+  // ============================================================
+
+  const HM_STYLE_ID = "tm-hm-style";
+  const HM_BAR_ID = "tm-hm-bar";
+
+  const HM_SVG_OPEN = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">`;
+  const HM_ICON_SEARCH = `${HM_SVG_OPEN}<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`;
+
+  // The page has switched to the sidebar layout (as opposed to the older
+  // Bootstrap navbar layout).
+  function hmIsSidebarLayout() {
+    return !!document.querySelector('[data-slot="sidebar-wrapper"], [data-slot="sidebar-inset"]');
+  }
+
+  function hmInjectStyles() {
+    if (document.getElementById(HM_STYLE_ID)) return;
+    const css = `
+      #${HM_BAR_ID} { display: flex; align-items: center; gap: 4px; }
+
+      .tm-hm-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 32px;
+        margin: 0;
+        padding: 0 10px;
+        border: 1px solid transparent;
+        border-radius: var(--radius, 10px);
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        font-size: 14px;
+        line-height: 20px;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        user-select: none;
+        outline: none;
+        transition: background-color 0.15s, color 0.15s;
+      }
+      .tm-hm-btn svg { width: 16px; height: 16px; flex-shrink: 0; pointer-events: none; }
+      .tm-hm-btn:hover,
+      .tm-hm-btn[aria-expanded="true"] { background: var(--muted); color: var(--foreground); }
+      .dark .tm-hm-btn:hover,
+      .dark .tm-hm-btn[aria-expanded="true"] { background: color-mix(in oklab, var(--muted) 50%, transparent); }
+      .tm-hm-btn:focus-visible {
+        border-color: var(--ring);
+        box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
+      }
+      @media (max-width: 767px) {
+        .tm-hm-btn { width: 32px; padding: 0; }
+        .tm-hm-btn-label { display: none; }
+      }
+
+      .tm-hm-menu {
+        position: fixed;
+        z-index: 50;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        min-width: 240px;
+        max-width: min(24rem, calc(100vw - 2rem));
+        padding: 4px;
+        background: var(--popover);
+        color: var(--popover-foreground);
+        border-radius: var(--radius, 10px);
+        box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent),
+                    0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+        font-size: 14px;
+        line-height: 20px;
+        outline: none;
+        transform-origin: top right;
+        animation: tm-hm-in 0.1s ease-out;
+      }
+      .tm-hm-menu[hidden] { display: none; }
+      .tm-hm-menu *, .tm-hm-menu *::before, .tm-hm-menu *::after { box-sizing: border-box; }
+      @keyframes tm-hm-in { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+
+      .tm-hm-label {
+        padding: 4px 6px;
+        font-size: 12px;
+        line-height: 16px;
+        font-weight: 500;
+        color: var(--muted-foreground);
+        flex-shrink: 0;
+      }
+
+      .tm-hm-sep { height: 1px; margin: 4px -4px; background: var(--border); flex-shrink: 0; }
+
+      .tm-hm-filter {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 32px;
+        margin: 0 0 4px;
+        padding: 0 8px;
+        border: 1px solid var(--input);
+        border-radius: var(--radius, 10px);
+        flex-shrink: 0;
+        cursor: text;
+      }
+      .dark .tm-hm-filter { background: color-mix(in oklab, var(--input) 30%, transparent); }
+      .tm-hm-filter svg { width: 16px; height: 16px; opacity: 0.5; flex-shrink: 0; }
+      .tm-hm-filter input {
+        flex: 1;
+        min-width: 0;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        outline: none;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        font-size: 14px;
+      }
+      .tm-hm-filter input::placeholder { color: var(--muted-foreground); }
+      .tm-hm-filter:focus-within {
+        border-color: var(--ring);
+        box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
+      }
+
+      .tm-hm-list { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+
+      .tm-hm-item {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 6px;
+        border-radius: calc(var(--radius, 10px) - 2px);
+        color: inherit;
+        text-decoration: none;
+        cursor: pointer;
+        user-select: none;
+        outline: none;
+      }
+      .tm-hm-item:hover { color: inherit; text-decoration: none; }
+      .tm-hm-item[data-highlighted] { background: var(--accent); color: var(--accent-foreground); }
+      .tm-hm-item[hidden] { display: none; }
+      .tm-hm-item-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+      .tm-hm-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+      .tm-hm-item[data-status="running"] .tm-hm-dot {
+        background: #22c55e;
+        box-shadow: 0 0 0 3px color-mix(in oklab, #22c55e 20%, transparent);
+      }
+      .tm-hm-item[data-status="inactive"] { color: var(--muted-foreground); }
+      .tm-hm-item[data-status="inactive"][data-highlighted] { color: var(--accent-foreground); }
+      .tm-hm-item[data-status="inactive"] .tm-hm-dot { border: 1px solid currentColor; opacity: 0.6; }
+
+      .tm-hm-empty {
+        padding: 12px 6px;
+        text-align: center;
+        font-size: 14px;
+        color: var(--muted-foreground);
+      }
+      .tm-hm-empty[hidden] { display: none; }
+    `;
+    const style = document.createElement("style");
+    style.id = HM_STYLE_ID;
+    style.textContent = css;
+    (document.head || document.documentElement).appendChild(style);
+  }
+
+  // The right-hand cluster of the top header (holds the Activity button)
+  function hmFindHeaderSlot() {
+    const header = document.querySelector('[data-slot="sidebar-inset"] header');
+    if (!header) return null;
+    return header.querySelector(":scope > .justify-self-end") || header.lastElementChild;
+  }
+
+  // Shared container for every script's header buttons, placed just left of
+  // the Activity button
+  function hmEnsureBar() {
+    const existing = document.getElementById(HM_BAR_ID);
+    if (existing) return existing;
+    const slot = hmFindHeaderSlot();
+    if (!slot) return null;
+    const bar = document.createElement("div");
+    bar.id = HM_BAR_ID;
+    slot.prepend(bar);
+    return bar;
+  }
+
+  // Only one header menu is open at a time, across both scripts
+  function hmCloseAll(except) {
+    document.querySelectorAll(".tm-hm-menu:not([hidden])").forEach(m => {
+      if (m !== except) m.dispatchEvent(new CustomEvent("tm-hm-close"));
+    });
+  }
+
+  /**
+   * Create a header button + menu.
+   * opts: {
+   *   id, order, label, icon (svg markup), heading,
+   *   items: [{ id, label, href? }],
+   *   filterPlaceholder?  (shows a filter box when set),
+   *   onOpen?(api)        called each time the menu opens (refresh status),
+   *   onSelect?(item, event)
+   *   onAltSelect?(item, el, event)  Alt+click / Alt+Enter
+   * }
+   * Returns api: { button, menu, setStatus(id, status, title), close() }
+   */
+  function hmCreateMenu(opts) {
+    hmInjectStyles();
+    const bar = hmEnsureBar();
+    if (!bar) return null;
+
+    const btnId = `${opts.id}-btn`;
+    const menuId = `${opts.id}-menu`;
+    document.getElementById(btnId)?.remove();
+    document.getElementById(menuId)?.remove();
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.id = btnId;
+    button.className = "tm-hm-btn";
+    button.dataset.tmOrder = String(opts.order ?? 0);
+    button.setAttribute("aria-haspopup", "menu");
+    button.setAttribute("aria-expanded", "false");
+    button.setAttribute("aria-controls", menuId);
+    button.setAttribute("aria-label", opts.label);
+    button.title = opts.label;
+    button.innerHTML = `${opts.icon}<span class="tm-hm-btn-label">${opts.label}</span>`;
+
+    const menu = document.createElement("div");
+    menu.id = menuId;
+    menu.className = "tm-hm-menu";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", opts.label);
+    menu.tabIndex = -1;
+    menu.hidden = true;
+
+    if (opts.heading) {
+      const label = document.createElement("div");
+      label.className = "tm-hm-label";
+      label.textContent = opts.heading;
+      menu.appendChild(label);
+    }
+
+    let filterInput = null;
+    if (opts.filterPlaceholder) {
+      const filter = document.createElement("label");
+      filter.className = "tm-hm-filter";
+      filter.innerHTML = `${HM_ICON_SEARCH}<input type="text" autocomplete="off" spellcheck="false" placeholder="${opts.filterPlaceholder}" aria-label="${opts.filterPlaceholder}">`;
+      filterInput = filter.querySelector("input");
+      menu.appendChild(filter);
+    } else if (opts.heading) {
+      const sep = document.createElement("div");
+      sep.className = "tm-hm-sep";
+      sep.setAttribute("role", "separator");
+      menu.appendChild(sep);
+    }
+
+    const list = document.createElement("div");
+    list.className = "tm-hm-list";
+    menu.appendChild(list);
+
+    const empty = document.createElement("div");
+    empty.className = "tm-hm-empty";
+    empty.textContent = "No matches";
+    empty.hidden = true;
+    menu.appendChild(empty);
+
+    const itemEls = new Map();
+    for (const item of opts.items) {
+      const el = document.createElement(item.href ? "a" : "div");
+      el.className = "tm-hm-item";
+      el.setAttribute("role", "menuitem");
+      el.tabIndex = -1;
+      el.dataset.itemId = item.id;
+      if (item.href) el.href = item.href;
+      el.innerHTML = `<span class="tm-hm-dot" aria-hidden="true"></span><span class="tm-hm-item-label"></span>`;
+      el.querySelector(".tm-hm-item-label").textContent = item.label;
+      el._tmItem = item;
+      list.appendChild(el);
+      itemEls.set(item.id, el);
+    }
+
+    const visibleItems = () => [...itemEls.values()].filter(el => !el.hidden);
+    const highlighted = () => list.querySelector(".tm-hm-item[data-highlighted]");
+
+    function highlight(el, scroll) {
+      highlighted()?.removeAttribute("data-highlighted");
+      if (!el) return;
+      el.setAttribute("data-highlighted", "");
+      if (scroll) el.scrollIntoView({ block: "nearest" });
+    }
+
+    function applyFilter() {
+      const q = (filterInput?.value || "").trim().toLowerCase();
+      for (const el of itemEls.values()) {
+        el.hidden = q !== "" && !el._tmItem.label.toLowerCase().includes(q);
+      }
+      const vis = visibleItems();
+      empty.hidden = vis.length > 0;
+      highlight(q ? vis[0] : null, true);
+    }
+
+    function position() {
+      const r = button.getBoundingClientRect();
+      menu.style.top = `${Math.round(r.bottom + 4)}px`;
+      menu.style.right = `${Math.max(8, Math.round(window.innerWidth - r.right))}px`;
+      menu.style.left = "auto";
+      menu.style.maxHeight = `${Math.max(160, Math.round(window.innerHeight - r.bottom - 16))}px`;
+    }
+
+    const isOpen = () => !menu.hidden;
+
+    function open() {
+      hmCloseAll(menu);
+      if (filterInput) {
+        filterInput.value = "";
+        applyFilter();
+      }
+      highlight(null);
+      position();
+      menu.hidden = false;
+      button.setAttribute("aria-expanded", "true");
+      list.scrollTop = 0;
+      (filterInput || menu).focus({ preventScroll: true });
+      if (opts.onOpen) Promise.resolve().then(() => opts.onOpen(api)).catch(() => {});
+    }
+
+    function close(returnFocus) {
+      if (!isOpen()) return;
+      menu.hidden = true;
+      button.setAttribute("aria-expanded", "false");
+      highlight(null);
+      if (returnFocus) button.focus({ preventScroll: true });
+    }
+
+    function activate(el, event) {
+      const item = el._tmItem;
+      // Alt+click / Alt+Enter: optional alternate action (e.g. open in a frame)
+      if (event && event.altKey && opts.onAltSelect) {
+        event.preventDefault();
+        close(false);
+        opts.onAltSelect(item, el, event);
+        return;
+      }
+      const modified = event && (event.ctrlKey || event.metaKey || event.shiftKey || event.button === 1);
+      // Links: let the browser handle modified clicks (new tab / window)
+      if (item.href && modified && (event.type === "click" || event.type === "auxclick")) {
+        close(false);
+        return;
+      }
+      if (event) event.preventDefault();
+      close(false);
+      // Links: Ctrl/Cmd+Enter always opens a new tab
+      if (item.href && (event?.ctrlKey || event?.metaKey)) {
+        window.open(el.href, "_blank");
+        return;
+      }
+      if (item.href && !opts.onSelect) {
+        window.location.href = el.href;
+        return;
+      }
+      opts.onSelect?.(item, event);
+    }
+
+    button.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (isOpen()) close(false);
+      else open();
+    });
+    button.addEventListener("keydown", (e) => {
+      if ((e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") && !isOpen()) {
+        e.preventDefault();
+        open();
+        if (!filterInput) highlight(visibleItems()[0], true);
+      }
+    });
+
+    list.addEventListener("mousemove", (e) => {
+      const el = e.target.closest(".tm-hm-item");
+      if (el && !el.hasAttribute("data-highlighted")) highlight(el, false);
+    });
+    list.addEventListener("mouseleave", () => highlight(null));
+    list.addEventListener("click", (e) => {
+      const el = e.target.closest(".tm-hm-item");
+      if (el) activate(el, e);
+    });
+    list.addEventListener("auxclick", (e) => {
+      const el = e.target.closest(".tm-hm-item");
+      if (el && e.button === 1) activate(el, e);
+    });
+
+    filterInput?.addEventListener("input", applyFilter);
+
+    menu.addEventListener("keydown", (e) => {
+      const vis = visibleItems();
+      const cur = highlighted();
+      const idx = cur ? vis.indexOf(cur) : -1;
+      switch (e.key) {
+        case "ArrowDown":
+          e.preventDefault();
+          highlight(vis[(idx + 1) % vis.length], true);
+          break;
+        case "ArrowUp":
+          e.preventDefault();
+          highlight(vis[idx <= 0 ? vis.length - 1 : idx - 1], true);
+          break;
+        case "Home":
+          if (e.target === filterInput) break;
+          e.preventDefault();
+          highlight(vis[0], true);
+          break;
+        case "End":
+          if (e.target === filterInput) break;
+          e.preventDefault();
+          highlight(vis[vis.length - 1], true);
+          break;
+        case "Enter":
+          if (cur) {
+            e.preventDefault();
+            activate(cur, e);
+          }
+          break;
+        case "Escape":
+          e.preventDefault();
+          e.stopPropagation();
+          close(true);
+          break;
+        case "Tab":
+          close(false);
+          break;
+      }
+    });
+
+    menu.addEventListener("tm-hm-close", () => close(false));
+
+    const onPointerDown = (e) => {
+      if (!button.isConnected) {
+        document.removeEventListener("pointerdown", onPointerDown, true);
+        window.removeEventListener("resize", onResize);
+        menu.remove();
+        return;
+      }
+      if (isOpen() && !menu.contains(e.target) && !button.contains(e.target)) close(false);
+    };
+    const onResize = () => close(false);
+    document.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("resize", onResize);
+
+    // Insert in order among the other scripts' buttons
+    const order = Number(button.dataset.tmOrder);
+    const next = [...bar.children].find(c => Number(c.dataset.tmOrder) > order);
+    bar.insertBefore(button, next || null);
+    document.body.appendChild(menu);
+
+    const api = {
+      button,
+      menu,
+      close: () => close(false),
+      // status: "running" (green dot), "inactive" (dimmed, hollow dot) or "" (none)
+      setStatus(id, status, title) {
+        const el = itemEls.get(id);
+        if (!el) return;
+        if (status) el.dataset.status = status;
+        else delete el.dataset.status;
+        if (title !== undefined) el.title = title;
+      },
+      setHref(id, href) {
+        const el = itemEls.get(id);
+        if (el && el.tagName === "A") el.href = href;
+      },
+    };
+    return api;
+  }
+
+  // Keep injecting for the life of the page: React re-renders the header
+  // when the layout changes, which removes anything added to it.
+  function hmKeepInjected(inject) {
+    let queued = false;
+    const run = () => {
+      queued = false;
+      try { inject(); } catch (e) { console.error("[tm header menus]", e); }
+    };
+    run();
+    new MutationObserver(() => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(run);
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  // ============================================================
+  // LEGACY NAVBAR MENUS (older DVR builds with the Bootstrap navbar)
   // ============================================================
 
   function menuIsOpen(wrapper, menu) {
@@ -2562,10 +3180,58 @@
     return true;
   }
 
-  // Initial injection + SPA-safe retries
-  if (injectNavbarDropdowns()) return;
+  // ============================================================
+  // HEADER MENUS FOR THIS SCRIPT (OliveTin + One-Click)
+  // ============================================================
 
-  const obs = new MutationObserver(() => injectNavbarDropdowns());
-  obs.observe(document.documentElement, { childList: true, subtree: true });
-  setTimeout(() => obs.disconnect(), 60000);
+  // Lucide icons ("code", "mouse-pointer-click"), matching the WebUI's icon set
+  const ICON_OLIVETIN = `${HM_SVG_OPEN}<path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></svg>`;
+  const ICON_ONECLICK = `${HM_SVG_OPEN}<path d="M14 4.1 12 6"/><path d="m5.1 8-2.9-.8"/><path d="m6 12-1.9 2"/><path d="M7.2 2.2 8 5.1"/><path d="M9.037 9.69a.498.498 0 0 1 .653-.653l11 4.5a.5.5 0 0 1-.074.949l-4.349 1.041a1 1 0 0 0-.74.739l-1.04 4.35a.5.5 0 0 1-.95.074z"/></svg>`;
+
+  // Mark the items whose IDs are in ids with a green dot
+  function applyGreenStatus(api, actions, ids, title) {
+    const set = new Set(ids);
+    for (const action of actions) {
+      const on = set.has(action.id);
+      api.setStatus(action.id, on ? "running" : "", on ? title : "");
+    }
+  }
+
+  function injectHeaderMenus() {
+    if (!document.getElementById("tm-olivetin-btn")) {
+      hmCreateMenu({
+        id: "tm-olivetin",
+        order: 10,
+        label: "OliveTin",
+        icon: ICON_OLIVETIN,
+        heading: "Run Action",
+        filterPlaceholder: "Filter actions…",
+        items: ACTIONS.map(action => ({ id: action.id, label: action.label, action })),
+        onOpen: async (api) => applyGreenStatus(api, ACTIONS, await fetchGreenIcons(), ""),
+        onSelect: (item) => openActionModal(item.action),
+      });
+    }
+
+    if (!document.getElementById("tm-oneclick-btn")) {
+      hmCreateMenu({
+        id: "tm-oneclick",
+        order: 20,
+        label: "One-Click",
+        icon: ICON_ONECLICK,
+        heading: "Install Project",
+        filterPlaceholder: "Filter projects…",
+        items: ONE_CLICK_ACTIONS.map(action => ({ id: action.id, label: action.label, action })),
+        onOpen: async (api) => applyGreenStatus(api, ONE_CLICK_ACTIONS, await fetchRunningContainers(), "Running"),
+        onSelect: (item) => openActionModal(item.action),
+      });
+    }
+  }
+
+  // Header menus on the sidebar-layout WebUI, navbar dropdowns on older
+  // builds. Keeps watching for the life of the page, since React re-renders
+  // the header.
+  hmKeepInjected(() => {
+    if (hmIsSidebarLayout()) injectHeaderMenus();
+    else injectNavbarDropdowns();
+  });
 })();
