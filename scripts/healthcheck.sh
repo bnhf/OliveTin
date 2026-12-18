@@ -1,6 +1,6 @@
 #!/bin/bash
 # healthcheck.sh
-# 2025.09.15
+# 2026.12.17
 
 script=$(basename "$0" | sed 's/\.sh$//')
 exec 3> /config/$script.debug.log
@@ -27,7 +27,7 @@ containerHealthcheck() {
 
   echo -e "Checking that your selected Channels DVR server ($dvr) is reachable by URL:" >> $logFile
   echo -e "HTTP Status: 200 indicates success...\n" >> $logFile
-  curlDVR=$(curl --fail --output /dev/null --max-time 5 -w "HTTP Status: %{http_code}\nEffective URL: %{url_effective}\n" http://$dvr 2>&1)
+  curlDVR=$(curl -s --fail --output /dev/null --max-time 5 -w "HTTP Status: %{http_code}\nEffective URL: %{url_effective}\n" http://$dvr/status 2>&1)
   echo -e "$curlDVR\n" >> $logFile
 
   echo -e "----------------------------------------\n" >> $logFile

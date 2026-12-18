@@ -2198,7 +2198,7 @@ actions:
     timeout: 40
 
   - title: Create an ah4c Stack in Portainer (Minimal / WebUI Settings)
-    icon: '<img src = "custom-webui/icons/channels.png" width = "48px"/>' #ah4c-minimal icon
+    icon: '<img src = "https://community-assets.getchannels.com/original/2X/5/55232547f7e8f243069080b6aec0c71872f0f537.png" width = "48px"/>' #ah4c-minimal icon
     # Deploys a separate "ah4c-minimal" stack using ah4c-minimal.yaml, which only sets Docker-level
     # settings here. Tuners, the DVR connection, alerts, etc. are configured afterward on the
     # container's own Settings web page. No CDVR Custom Channels source is registered by this action.

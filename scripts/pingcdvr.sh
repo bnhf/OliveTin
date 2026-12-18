@@ -1,6 +1,6 @@
 #!/bin/bash
 # pingcdvr.sh
-# 2026.06.05
+# 2026.12.17
 
 dvr=$1
 channelsHost=$(echo $dvr | awk -F: '{print $1}')
@@ -18,7 +18,7 @@ firstRun=true
 
 while true; do
   #pingDVR=$(ping -q -c 1 -W 2 $channelsHost)
-  curlDVR=$(curl -s --fail --output /dev/null --max-time 5 -w "HTTP Status: %{http_code}\nEffective URL: %{url_effective}\n" http://$dvr 2>&1)
+  curlDVR=$(curl -s --fail --output /dev/null --max-time 5 -w "HTTP Status: %{http_code}\nEffective URL: %{url_effective}\n" http://$dvr/status 2>&1)
 
   dvrStatus=$?
   if [[ $dvrStatus -eq 0 && -n $healthchecksIO ]]; then
