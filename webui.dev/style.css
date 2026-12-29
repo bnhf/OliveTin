@@ -472,6 +472,11 @@ div.arguments {
 
 }
 
+/* Long links or lists without spaces must not push the form out of the dialog */
+.argument-description {
+  overflow-wrap: anywhere;
+}
+
 p.argument-wrapper {
   display: flex;
 }
@@ -662,10 +667,6 @@ div.password-input button:focus-visible {
   opacity: 1;
 }
 
-div.password-input button:focus:not(:focus-visible) {
-  outline: none;
-}
-
 div.password-input svg {
   width: 1.4em;
   height: 1.4em;
@@ -707,6 +708,10 @@ label.input-with-icons button:disabled {
 .oauth2-icon {
   font-size: 1.8em;
   vertical-align: middle;
+}
+
+div.password-input button:focus:not(:focus-visible) {
+  outline: none;
 }
 
 @media screen and (width <= 600px) {
