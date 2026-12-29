@@ -472,6 +472,20 @@ div.arguments {
 
 }
 
+div.password-input {
+  display: flex;
+  gap: .4em;
+}
+
+div.password-input input {
+  flex-grow: 1;
+  min-width: 0;
+}
+
+div.password-input button {
+  width: 5.6em;
+}
+
 p.argument-wrapper {
   display: flex;
 }

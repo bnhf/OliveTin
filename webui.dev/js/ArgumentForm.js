@@ -172,6 +172,15 @@ class ArgumentForm extends window.HTMLElement {
 
           break
         case 'password':
+          domEl = document.createElement('input')
+          domEl.setAttribute('type', 'password')
+          // The type attribute changes when the password is shown, so mark the
+          // field itself as sensitive, see updateUrlWithArg()
+          domEl.dataset.sensitive = 'true'
+          // Some browsers send text to online spelling checkers
+          domEl.setAttribute('spellcheck', 'false')
+          domEl.setAttribute('autocapitalize', 'off')
+          break
         case 'email':
           domEl = document.createElement('input')
           domEl.setAttribute('type', arg.type)
@@ -233,7 +242,35 @@ class ArgumentForm extends window.HTMLElement {
 
     this.argInputs.push(domEl)
 
+    if (arg.type === 'password') {
+      return this.createDomPasswordWrapper(domEl)
+    }
+
     return domEl
+  }
+
+  createDomPasswordWrapper (domInput) {
+    const domToggle = document.createElement('button')
+    domToggle.type = 'button' // Don't submit the form
+
+    const setVisible = (visible) => {
+      domInput.type = visible ? 'text' : 'password'
+      domToggle.innerText = visible ? 'Hide' : 'Show'
+      domToggle.title = visible ? 'Hide password' : 'Show password'
+      domToggle.setAttribute('aria-label', domToggle.title)
+    }
+
+    domToggle.onclick = () => {
+      setVisible(domInput.type === 'password')
+    }
+
+    setVisible(false)
+
+    const domWrapper = document.createElement('div')
+    domWrapper.classList.add('password-input')
+    domWrapper.append(domInput, domToggle)
+
+    return domWrapper
   }
 
   updateUrlWithArg (ev) {
@@ -243,7 +280,7 @@ class ArgumentForm extends window.HTMLElement {
 
     const url = new URL(window.location.href)
 
-    if (ev.target.type === 'password') {
+    if (ev.target.dataset.sensitive === 'true') {
       return
     }
 
