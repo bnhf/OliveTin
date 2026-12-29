@@ -232,3 +232,129 @@ window.addEventListener('DOMContentLoaded', function() {
   });
 })();
 
+// 4. Prevent pop-ups from showing for executions not triggered by this browser
+(function() {
+  console.log('Setting up execution dialog filter...');
+
+  // Track execution IDs that were triggered by THIS browser session
+  const myExecutions = new Set();
+
+  // Intercept ActionButton.startAction() to track our own executions
+  function interceptActionButton() {
+    if (typeof window.customElements.get('action-button') === 'undefined') {
+      setTimeout(interceptActionButton, 50);
+      return;
+    }
+
+    const ActionButtonClass = window.customElements.get('action-button');
+
+    if (ActionButtonClass && ActionButtonClass.prototype.startAction) {
+      const originalStartAction = ActionButtonClass.prototype.startAction;
+
+      if (!originalStartAction._intercepted) {
+        ActionButtonClass.prototype.startAction = function(actionArgs) {
+          // Generate the tracking ID (copied from original logic)
+          const trackingId = this.getUniqueId();
+
+          // Store it as "my execution"
+          myExecutions.add(trackingId);
+          console.log('Tracking my execution:', trackingId);
+
+          // Clean up old tracking IDs after 5 minutes
+          setTimeout(function() {
+            myExecutions.delete(trackingId);
+          }, 5 * 60 * 1000);
+
+          // Call original with modified arguments to use our tracking ID
+          if (actionArgs === undefined) {
+            actionArgs = [];
+          }
+
+          const startActionArgs = {
+            actionId: this.actionId,
+            arguments: actionArgs,
+            uniqueTrackingId: trackingId
+          };
+
+          this.onActionStarted(startActionArgs.uniqueTrackingId);
+
+          window.fetch(window.restBaseUrl + 'StartAction', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(startActionArgs)
+          }).then((res) => {
+            if (res.ok) {
+              return res.json();
+            } else {
+              throw new Error(res.statusText);
+            }
+          }).then((json) => {
+            // Fire & forget
+          }).catch(err => {
+            throw err;
+          });
+        };
+
+        ActionButtonClass.prototype.startAction._intercepted = true;
+        console.log('✓ Successfully intercepted ActionButton.startAction()');
+      }
+    }
+  }
+
+  // Start intercepting action button
+  interceptActionButton();
+
+  // Intercept at the EventExecutionFinished handler level
+  // We need to catch this BEFORE the marshaller processes it
+  window.addEventListener('EventExecutionFinished', function(evt) {
+    // This runs BEFORE the main handler since we register it earlier
+    const logEntry = evt.payload ? evt.payload.logEntry : null;
+
+    if (!logEntry) {
+      return;
+    }
+
+    // Check both possible field names
+    const trackingId = logEntry.executionTrackingId || logEntry.uuid;
+
+    if (!trackingId) {
+      console.log('EventExecutionFinished: No tracking ID found');
+      return;
+    }
+
+    if (!myExecutions.has(trackingId)) {
+      console.log('EventExecutionFinished: External execution detected, will suppress dialog:', trackingId);
+
+      // Mark the action button to prevent popup
+      const actionButton = window.actionButtons ? window.actionButtons[logEntry.actionTitle] : null;
+
+      if (actionButton) {
+        // Temporarily change popupOnStart to prevent dialog
+        const originalPopupOnStart = actionButton.popupOnStart;
+
+        if (originalPopupOnStart === 'execution-dialog' ||
+            originalPopupOnStart === 'execution-dialog-stdout-only' ||
+            originalPopupOnStart === 'execution-dialog-output-html') {
+
+          console.log('Temporarily disabling popup for:', logEntry.actionTitle);
+          actionButton.popupOnStart = 'execution-button';
+
+          // Restore it after the event has been processed
+          setTimeout(() => {
+            actionButton.popupOnStart = originalPopupOnStart;
+            console.log('Restored popup setting for:', logEntry.actionTitle);
+          }, 100);
+        }
+      }
+    } else {
+      console.log('EventExecutionFinished: My execution, allowing dialog:', trackingId);
+    }
+  }, true); // Use capture phase to run before other handlers
+
+  console.log('✓ Successfully registered EventExecutionFinished interceptor');
+
+  // Also expose the myExecutions set for debugging
+  window.myExecutions = myExecutions;
+})();

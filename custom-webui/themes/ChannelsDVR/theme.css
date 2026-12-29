@@ -1,11 +1,8 @@
-/* OliveTin Custom CSS
- * Place this file in /etc/OliveTin/custom-webui/custom.css
- * Enable with: customCss: /custom-webui/custom.css in config.yaml webUiSettings
- *
- * VERSION TEST: If you see a red border around the body, CSS is loading!
+/* OliveTin-for-Channels Custom CSS
+ * Place this file in custom-webui/ChannelsDVR/custom.css
+ * Enable with: themeName: ChannelsDVR in config.yaml webUiSettings
+ * 2026.01.19
  */
-
-/* CSS is loading - confirmed! */
 
 /* Make the execution dialog terminal container scrollable horizontally */
 #execution-dialog-xterm {
