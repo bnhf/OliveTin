@@ -146,6 +146,9 @@ class ActionButton extends ExecutionFeedbackButton {
   }
 
   onActionStarted (executionTrackingId) {
+    // Remember which executions this browser started, see onExecutionFinished()
+    window.localExecutions.add(executionTrackingId)
+
     if (this.popupOnStart === 'execution-button') {
       const btnExecution = document.createElement('execution-button')
       btnExecution.constructFromJson(executionTrackingId)

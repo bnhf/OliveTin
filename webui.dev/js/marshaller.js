@@ -85,6 +85,7 @@ export function initMarshaller () {
   window.executionDialog = new ExecutionDialog()
 
   window.logEntries = new Map()
+  window.localExecutions = new Set()
   window.registeredPaths = new Map()
   window.breadcrumbNavigation = []
 
@@ -185,6 +186,23 @@ function onExecutionFinished (evt) {
   const logEntry = evt.payload.logEntry
 
   window.logEntries.set(logEntry.executionTrackingId, logEntry)
+
+  // Every browser is told about every execution. If this one was not started
+  // here, then don't open a dialog or flash the action button - just update the
+  // logs, and the dialog if the user is already looking at this execution.
+  if (!window.localExecutions.delete(logEntry.executionTrackingId)) {
+    marshalLogsJsonToHtml({
+      logs: [logEntry]
+    })
+
+    if (window.executionDialog.dlg.open && window.executionDialog.executionTrackingId === logEntry.executionTrackingId) {
+      window.executionDialog.renderExecutionResult({
+        logEntry: logEntry
+      })
+    }
+
+    return
+  }
 
   const actionButton = window.actionButtons[logEntry.actionTitle]
 
