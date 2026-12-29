@@ -1,0 +1,12 @@
+--- /tmp/OliveTin-2025.11.25/service/internal/executor/arguments.go	2025-11-22 19:59:29.000000000 +0000
++++ service/internal/executor/arguments.go	2026-01-07 05:30:20.505437175 +0000
+@@ -347,7 +347,8 @@
+ 		return nil
+ 	}
+ 
+-	unsafeTypes := []string{"url", "email", "raw_string_multiline", "very_dangerous_raw_string"}
++	// Allow all argument types with shell: (custom modification)
++	unsafeTypes := []string{}
+ 
+ 	for _, arg := range action.Arguments {
+ 		for _, unsafeType := range unsafeTypes {

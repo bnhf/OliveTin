@@ -35,6 +35,9 @@ type webUISettings struct {
 	StyleMods              []string
 	AuthOAuth2Providers    []publicOAuth2Provider
 	AdditionalLinks        []*config.NavigationLink
+	TerminalScrollback     string
+	TerminalCols           string
+	TerminalRows           string
 }
 
 func findWebuiDir() string {
@@ -127,6 +130,22 @@ func buildPublicOAuth2ProvidersList(cfg *config.Config) []publicOAuth2Provider {
 }
 
 func generateWebUISettings(w http.ResponseWriter, r *http.Request) {
+	// Read terminal settings from environment variables with defaults
+	terminalScrollback := os.Getenv("OLIVETIN_TERMINAL_SCROLLBACK")
+	if terminalScrollback == "" {
+		terminalScrollback = "10000"
+	}
+
+	terminalCols := os.Getenv("OLIVETIN_TERMINAL_COLS")
+	if terminalCols == "" {
+		terminalCols = "200"
+	}
+
+	terminalRows := os.Getenv("OLIVETIN_TERMINAL_ROWS")
+	if terminalRows == "" {
+		terminalRows = "40"
+	}
+
 	jsonRet, _ := json.Marshal(webUISettings{
 		Rest:                   cfg.ExternalRestAddress + "/api/",
 		ShowFooter:             cfg.ShowFooter,
@@ -143,6 +162,9 @@ func generateWebUISettings(w http.ResponseWriter, r *http.Request) {
 		AuthOAuth2Providers:    buildPublicOAuth2ProvidersList(cfg),
 		AdditionalLinks:        cfg.AdditionalNavigationLinks,
 		StyleMods:              cfg.StyleMods,
+		TerminalScrollback:     terminalScrollback,
+		TerminalCols:           terminalCols,
+		TerminalRows:           terminalRows,
 	})
 
 	w.Header().Add("Content-Type", "application/json")

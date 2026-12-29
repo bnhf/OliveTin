@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/mail"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -347,7 +348,26 @@ func checkShellArgumentSafety(action *config.Action) error {
 		return nil
 	}
 
-	unsafeTypes := []string{"url", "email", "raw_string_multiline", "very_dangerous_raw_string"}
+	// Check environment variable for unsafe types configuration
+	// OLIVETIN_UNSAFE_SHELL_TYPES can be set to comma-separated list or empty to allow all
+	// Default is the original safe list if not set
+	unsafeTypesEnv := os.Getenv("OLIVETIN_UNSAFE_SHELL_TYPES")
+	var unsafeTypes []string
+
+	if unsafeTypesEnv != "" {
+		// Environment variable is set - use its value (empty string = allow all)
+		if unsafeTypesEnv != "ALLOW_ALL" && unsafeTypesEnv != "allow_all" {
+			unsafeTypes = strings.Split(unsafeTypesEnv, ",")
+			// Trim whitespace from each type
+			for i := range unsafeTypes {
+				unsafeTypes[i] = strings.TrimSpace(unsafeTypes[i])
+			}
+		}
+		// If it's "ALLOW_ALL" or "allow_all", unsafeTypes remains nil/empty
+	} else {
+		// Environment variable not set - use original defaults
+		unsafeTypes = []string{"url", "email", "raw_string_multiline", "very_dangerous_raw_string"}
+	}
 
 	for _, arg := range action.Arguments {
 		for _, unsafeType := range unsafeTypes {

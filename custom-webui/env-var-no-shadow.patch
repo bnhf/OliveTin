@@ -1,0 +1,39 @@
+--- a/service/internal/executor/executor.go
++++ b/service/internal/executor/executor.go
+@@ -545,12 +545,32 @@ func (ost *OutputStreamer) String() string {
+ func buildEnv(args map[string]string) []string {
+ 	ret := append(os.Environ(), "OLIVETIN=1")
+
++	// Build a map of existing environment variable names for quick lookup
++	existingVars := make(map[string]bool)
++	for _, envVar := range os.Environ() {
++		// Extract variable name (before '=')
++		parts := strings.SplitN(envVar, "=", 2)
++		if len(parts) > 0 {
++			existingVars[parts[0]] = true
++		}
++	}
++
+ 	for k, v := range args {
+ 		varName := fmt.Sprintf("%v", strings.TrimSpace(strings.ToUpper(k)))
+
+ 		// Skip arguments that might not have a name (eg, confirmation), as this causes weird bugs on Windows.
+ 		if varName == "" {
+ 			continue
+ 		}
+
++		// Don't override existing environment variables with the argument value
++		// This allows shell expansion of $DOMAIN, ${HOST_PORT:-1337}, etc. to work correctly
++		if existingVars[varName] {
++			continue
++		}
++
++		// If the value looks like a shell variable reference (starts with $ or contains ${),
++		// don't add it to the environment - let the shell handle the expansion completely.
++		// This prevents shadowing and allows proper handling of undefined variables.
++		if strings.HasPrefix(v, "$") || strings.Contains(v, "${") {
++			continue
++		}
++
+ 		ret = append(ret, fmt.Sprintf("%v=%v", varName, v))
+ 	}

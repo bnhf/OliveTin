@@ -1,0 +1,45 @@
+--- /tmp/OliveTin-2025.11.25/service/internal/httpservers/webuiServer.go	2025-11-22 19:59:29.000000000 +0000
++++ service/internal/httpservers/webuiServer.go	2026-01-07 08:01:00.818968925 +0000
+@@ -35,6 +35,9 @@
+ 	StyleMods              []string
+ 	AuthOAuth2Providers    []publicOAuth2Provider
+ 	AdditionalLinks        []*config.NavigationLink
++	TerminalScrollback     string
++	TerminalCols           string
++	TerminalRows           string
+ }
+ 
+ func findWebuiDir() string {
+@@ -127,6 +130,22 @@
+ }
+ 
+ func generateWebUISettings(w http.ResponseWriter, r *http.Request) {
++	// Read terminal settings from environment variables with defaults
++	terminalScrollback := os.Getenv("OLIVETIN_TERMINAL_SCROLLBACK")
++	if terminalScrollback == "" {
++		terminalScrollback = "10000"
++	}
++
++	terminalCols := os.Getenv("OLIVETIN_TERMINAL_COLS")
++	if terminalCols == "" {
++		terminalCols = "200"
++	}
++
++	terminalRows := os.Getenv("OLIVETIN_TERMINAL_ROWS")
++	if terminalRows == "" {
++		terminalRows = "40"
++	}
++
+ 	jsonRet, _ := json.Marshal(webUISettings{
+ 		Rest:                   cfg.ExternalRestAddress + "/api/",
+ 		ShowFooter:             cfg.ShowFooter,
+@@ -143,6 +162,9 @@
+ 		AuthOAuth2Providers:    buildPublicOAuth2ProvidersList(cfg),
+ 		AdditionalLinks:        cfg.AdditionalNavigationLinks,
+ 		StyleMods:              cfg.StyleMods,
++		TerminalScrollback:     terminalScrollback,
++		TerminalCols:           terminalCols,
++		TerminalRows:           terminalRows,
+ 	})
+ 
+ 	w.Header().Add("Content-Type", "application/json")

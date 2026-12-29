@@ -1,0 +1,77 @@
+project_name: OliveTin
+version: 2
+before:
+  hooks:
+    - make service-prep
+
+builds:
+  - env:
+      - CGO_ENABLED=0
+    binary: OliveTin
+    main: main.go
+    dir: service
+    goos:
+      - linux
+
+    goarch:
+      - amd64
+      - arm64
+
+    ldflags:
+      - -s -w -X main.version={{.Version}} -X main.commit={{.ShortCommit}} -X main.date={{ .CommitDate }}
+
+checksum:
+  name_template: 'checksums.txt'
+
+snapshot:
+  version_template: "2025.11.25-ChannelsDVR-2026.01.07"
+
+archives:
+  - formats: tar.gz
+    files:
+      - config.yaml
+      - LICENSE
+      - README.md
+      - Dockerfile
+      - webui
+      - ./var/
+    name_template: "{{ .ProjectName }}-{{ .Os }}-{{ .Arch }}"
+    wrap_in_directory: true
+
+nfpms:
+  - id: default
+    maintainer: Your Name <your.email@example.com>
+    description: OliveTin is a web interface for running Linux shell commands (Custom Build).
+    homepage: https://github.com/yourusername/OliveTin
+    license: AGPL-3.0
+    formats:
+      - deb
+
+    # Use gzip compression for compatibility with older Debian/Ubuntu versions
+    deb:
+      compression: gzip
+
+    bindir: /usr/local/bin/
+
+    file_name_template: '{{ .PackageName }}_{{ .Os }}_{{ .Arch }}'
+
+    contents:
+      - src: var/systemd/OliveTin.service
+        dst: /etc/systemd/system/OliveTin.service
+
+      - src: webui/*
+        dst: /var/www/olivetin/
+
+      - src: config.yaml
+        dst: /etc/OliveTin/config.yaml
+        type: "config|noreplace"
+
+      - src: var/entities/*
+        dst: /etc/OliveTin/entities/
+        type: "config|noreplace"
+
+      - src: var/manpage/OliveTin.1.gz
+        dst: /usr/share/man/man1/OliveTin.1.gz
+
+release:
+  disable: true

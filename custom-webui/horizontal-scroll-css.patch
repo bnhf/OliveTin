@@ -1,0 +1,29 @@
+--- a/custom-webui-files/custom.css
++++ b/custom-webui-files/custom.css
+@@ -4,11 +4,18 @@
+  * Enable with: customCss: /custom-webui/custom.css in config.yaml webUiSettings
+  */
+ 
+-/* Horizontal scrolling support for xterm.js terminal */
+-#execution-dialog-xterm-wrapper {
+-  flex-grow: 1;
+-  overflow-x: auto;
+-  overflow-y: hidden;
++/* Make the execution dialog terminal container scrollable */
++#execution-dialog-xterm {
++  overflow-x: auto !important;
++  overflow-y: auto !important;
++  max-width: 100%;
++}
++
++/* Prevent xterm viewport from wrapping */
++#execution-dialog-xterm .xterm-screen {
++  width: max-content !important;
+ }
+ 
+-#execution-dialog-xterm {
+-  /* Let it size naturally */
++/* Ensure the terminal rows container doesn't wrap */
++#execution-dialog-xterm .xterm-rows {
++  white-space: nowrap !important;
+ }
