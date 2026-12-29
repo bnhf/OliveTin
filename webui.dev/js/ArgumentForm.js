@@ -1,3 +1,5 @@
+const svgEye = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>'
+const svgEyeOff = svgEye.replace('</svg>', '<path d="M4 4l16 16"/></svg>')
 
 class ArgumentForm extends window.HTMLElement {
   getQueryParams () {
@@ -255,7 +257,7 @@ class ArgumentForm extends window.HTMLElement {
 
     const setVisible = (visible) => {
       domInput.type = visible ? 'text' : 'password'
-      domToggle.innerText = visible ? 'Hide' : 'Show'
+      domToggle.innerHTML = visible ? svgEyeOff : svgEye
       domToggle.title = visible ? 'Hide password' : 'Show password'
       domToggle.setAttribute('aria-label', domToggle.title)
     }

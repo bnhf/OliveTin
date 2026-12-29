@@ -472,20 +472,6 @@ div.arguments {
 
 }
 
-div.password-input {
-  display: flex;
-  gap: .4em;
-}
-
-div.password-input input {
-  flex-grow: 1;
-  min-width: 0;
-}
-
-div.password-input button {
-  width: 5.6em;
-}
-
 p.argument-wrapper {
   display: flex;
 }
@@ -632,6 +618,61 @@ label.input-with-icons button {
 
 .sm-imageicons-fullwidth action-button button .icon img {
   width: 100%;
+}
+
+div.password-input {
+  position: relative;
+  font-size: 13.333px; /* Same as inputs, so that heights in em match other fields */
+}
+
+div.password-input input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-height: inherit;
+  padding-right: 2.8em;
+}
+
+/* Edge adds its own reveal button */
+div.password-input input::-ms-reveal {
+  display: none;
+}
+
+div.password-input button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.6em;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  opacity: 0.6;
+  cursor: pointer;
+}
+
+div.password-input button:hover,
+div.password-input button:focus-visible {
+  opacity: 1;
+}
+
+div.password-input button:focus:not(:focus-visible) {
+  outline: none;
+}
+
+div.password-input svg {
+  width: 1.4em;
+  height: 1.4em;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
 }
 
 label.input-with-icons button:disabled {
