@@ -175,6 +175,17 @@ func generateWebUISettings(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// revalidateCache tells browsers to check with the server before using a cached
+// copy, so that an upgrade is picked up by a normal page load. This is no-cache
+// rather than no-store, so unchanged files can still be answered with a 304.
+func revalidateCache(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+
+		h.ServeHTTP(w, r)
+	})
+}
+
 func startWebUIServer(cfg *config.Config) {
 	log.WithFields(log.Fields{
 		"address": cfg.ListenAddressWebUI,
@@ -203,7 +214,7 @@ func startWebUIServer(cfg *config.Config) {
 
 	srv := &http.Server{
 		Addr:    cfg.ListenAddressWebUI,
-		Handler: mux,
+		Handler: revalidateCache(mux),
 	}
 
 	log.Fatal(srv.ListenAndServe())

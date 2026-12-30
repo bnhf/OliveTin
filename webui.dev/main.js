@@ -121,7 +121,7 @@ function processWebuiSettingsJson (settings) {
 
   if (settings.EnableCustomJs) {
     const script = document.createElement('script')
-    script.src = './custom-webui/custom.js'
+    script.src = './custom-webui/custom.js?v=' + encodeURIComponent(settings.CurrentVersion)
     document.head.appendChild(script)
   }
 
