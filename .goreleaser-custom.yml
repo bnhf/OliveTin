@@ -24,7 +24,7 @@ checksum:
   name_template: 'checksums.txt'
 
 snapshot:
-  version_template: "2025.11.25-ChannelsDVR-2026.12.29-beta3"
+  version_template: "2025.11.25-ChannelsDVR-2026.12.30-beta4"
 
 archives:
   - formats: tar.gz
